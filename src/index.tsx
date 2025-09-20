@@ -18,7 +18,7 @@ export default definePlugin(() => {
             position: Position.TopRight,
             margin: 30,
             size: 1,
-            url: "https://netflix.com"
+            url: "https://m.youtube.com/?persist_app=1&app=m"
         },
         JSON.parse(localStorage.getItem('pip') ?? '{}')));
 
