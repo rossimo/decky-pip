@@ -10,32 +10,44 @@ import {
 import { useEffect } from "react";
 import { FaEdit } from "react-icons/fa";
 
-import { Position, ViewMode } from "./util";
+import { PICTURE_MAX_SIZE, PICTURE_MIN_SIZE, ViewMode } from "./util";
 import { useGlobalState } from "./globalState";
 import { UrlModalWithState } from "./urlModal";
 
+const addAddressAction = "__add_address__";
+const removeCurrentAddressAction = "__remove_current_address__";
+
 export const Settings = () => {
-    const [{ viewMode, position, margin, url, size }, setGlobalState, stateContext] = useGlobalState();
+    const [{ viewMode, dragBarVisible, url, urlEntries, size, visible }, setGlobalState, stateContext] = useGlobalState();
 
     useEffect(() => {
-        setGlobalState(state => ({
-            ...state,
-            visible: true,
-            viewMode: state.viewMode == ViewMode.Closed
-                ? ViewMode.Picture
-                : state.viewMode
-        }));
+        setGlobalState(state => state.viewMode == ViewMode.Closed
+            ? {
+                ...state,
+                visible: true,
+                viewMode: ViewMode.Picture
+            }
+            : state);
     }, []);
 
-    const positionOptions = [
-        { label: 'Top Left', data: Position.TopLeft },
-        { label: 'Top', data: Position.Top },
-        { label: 'Top Right', data: Position.TopRight },
-        { label: 'Right', data: Position.Right },
-        { label: 'Bottom Right', data: Position.BottomRight },
-        { label: 'Bottom', data: Position.Bottom },
-        { label: 'Bottom Left', data: Position.BottomLeft },
-        { label: 'Left', data: Position.Left },
+    const currentUrlEntry = urlEntries.find(entry => entry.url === url);
+    const urlOptions = [
+        {
+            label: '+ Add Address',
+            data: addAddressAction
+        },
+        ...urlEntries.map(entry => ({
+            label: entry.note.length > 0
+                ? `${entry.note}: ${entry.url}`
+                : entry.url,
+            data: entry.id
+        })),
+        ...(currentUrlEntry && urlEntries.length > 1
+            ? [{
+                label: 'Remove Current Address',
+                data: removeCurrentAddressAction
+            }]
+            : [])
     ];
 
     return <>
@@ -47,6 +59,7 @@ export const Settings = () => {
                         layout="below"
                         onClick={() => setGlobalState(state => ({
                             ...state,
+                            visible: true,
                             viewMode: ViewMode.Picture
                         }))}>
                         Open
@@ -58,15 +71,64 @@ export const Settings = () => {
                     <ButtonItem
                         label='Address'
                         layout="below"
-                        onClick={() => showModal(<UrlModalWithState value={stateContext} />)}>
+                        onClick={() => showModal(<UrlModalWithState value={stateContext} mode="edit" />)}>
                         <div style={{ display: 'flex' }}>
                             <FaEdit />
                             &nbsp;&nbsp;
                             <div style={{ maxWidth: 180, textOverflow: 'ellipsis', overflow: 'hidden' }}>
-                                {url}
+                                {currentUrlEntry?.note.length
+                                    ? currentUrlEntry.note
+                                    : url}
                             </div>
                         </div>
                     </ButtonItem>
+                </PanelSectionRow>
+                <PanelSectionRow>
+                    <DropdownItem
+                        label='Saved Address'
+                        selectedOption={currentUrlEntry?.id ?? url}
+                        rgOptions={urlOptions}
+                        onChange={option => {
+                            if (option.data === addAddressAction) {
+                                showModal(<UrlModalWithState value={stateContext} mode="add" />);
+                                return;
+                            }
+
+                            if (option.data === removeCurrentAddressAction && currentUrlEntry) {
+                                setGlobalState(state => {
+                                    const nextEntries = state.urlEntries.filter(entry => entry.id !== currentUrlEntry.id);
+                                    const nextUrl = nextEntries[0]?.url ?? state.url;
+
+                                    return {
+                                        ...state,
+                                        url: nextUrl,
+                                        urlEntries: nextEntries
+                                    };
+                                });
+                                return;
+                            }
+
+                            const entry = urlEntries.find(({ id }) => id === option.data);
+                            if (!entry) {
+                                return;
+                            }
+
+                            setGlobalState(state => ({
+                                ...state,
+                                url: entry.url
+                            }));
+                        }} />
+                </PanelSectionRow>
+                <PanelSectionRow>
+                    <ToggleField
+                        label='Show Window'
+                        checked={visible}
+                        onChange={visible => {
+                            setGlobalState(state => ({
+                                ...state,
+                                visible
+                            }))
+                        }} />
                 </PanelSectionRow>
                 <PanelSectionRow>
                     <ToggleField
@@ -84,22 +146,16 @@ export const Settings = () => {
             </>}
             {viewMode == ViewMode.Picture && <>
                 <PanelSectionRow>
-                    <DropdownItem
-                        label='View'
-                        selectedOption={position}
-                        rgOptions={positionOptions}
-                        onMenuOpened={() =>
+                    <ToggleField
+                        label='Drag Bar'
+                        checked={dragBarVisible}
+                        onChange={dragBarVisible => {
                             setGlobalState(state => ({
                                 ...state,
-                                visible: false
-                            }))}
-                        onChange={option =>
-                            setGlobalState(state => ({
-                                ...state,
-                                visible: true,
-                                position: option.data,
+                                dragBarVisible,
                                 viewMode: ViewMode.Picture
-                            }))} />
+                            }))
+                        }} />
                 </PanelSectionRow>
                 <PanelSectionRow>
                     <SliderField
@@ -109,41 +165,11 @@ export const Settings = () => {
                             setGlobalState(state => ({
                                 ...state,
                                 size,
-                                visible: true,
                                 viewMode: ViewMode.Picture
                             }))}
-                        min={0.70}
-                        max={1.30}
-                        step={0.15}
-                        notchCount={3}
-                        notchTicksVisible={true}
-                        notchLabels={[
-                            { label: "S", notchIndex: 0, value: 0.70 },
-                            { label: "M", notchIndex: 1, value: 1 },
-                            { label: "L", notchIndex: 2, value: 1.30 }
-                        ]} />
-                </PanelSectionRow>
-                <PanelSectionRow>
-                    <SliderField
-                        label='Margin'
-                        value={margin}
-                        onChange={margin =>
-                            setGlobalState(state => ({
-                                ...state,
-                                margin,
-                                visible: true,
-                                viewMode: ViewMode.Picture
-                            }))}
-                        min={0}
-                        max={60}
-                        step={15}
-                        notchCount={3}
-                        notchTicksVisible={true}
-                        notchLabels={[
-                            { label: "S", notchIndex: 0, value: 0 },
-                            { label: "M", notchIndex: 1, value: 30 },
-                            { label: "L", notchIndex: 2, value: 60 },
-                        ]} />
+                        min={PICTURE_MIN_SIZE}
+                        max={PICTURE_MAX_SIZE}
+                        step={0.01} />
                 </PanelSectionRow>
             </>}
             {viewMode != ViewMode.Closed && <>
